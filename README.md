@@ -15,8 +15,9 @@ A customization app for Windows 10/11. The interface is available in English and
 | **Linux-style settings** | The settings window looks like GNOME Settings: a sidebar with Infinity and System sections, centered cards, toggle switches. System pages include Network & Bluetooth (Wi-Fi/Bluetooth switches), Sound (volume), Appearance, Optimization, System monitor and About. |
 | **Quick settings** | Your own panel instead of the Windows one: now playing, Wi-Fi, Bluetooth, dark mode, notes, wallpaper pause, eco mode, a volume slider. Opens from the speaker button on the Infinity taskbar (or Win+A, optional). |
 | **Animations** | Infinity windows and menus open and close smoothly (fast / normal / smooth). Experimental: custom minimize, restore and open animations for any app's windows. |
+| **Close animations** | When a window closes it explodes, evaporates, gets sucked into a tornado or crumbles into Matrix code (or a random one each time). |
 | **Desktop right-click** | An "Infinity" submenu in the normal Windows right-click menu: Infinity Settings, menu, Infinity Explorer, quick settings, change wallpaper. On Windows 11 it's under "Show more options", or turn on the classic menu to see it right away. |
-| **Infinity Explorer** | Your own file explorer: sidebar with folders, drives and pinned folders, breadcrumb path, search, thumbnail grid or details view, copy/cut/paste, Recycle Bin, rename, properties, open in terminal. Optionally opens with Win+E. |
+| **Infinity Explorer** | Your own file explorer: sidebar with folders, drives and pinned folders, breadcrumb path, search, newest files first, thumbnail grid or details view, browse and extract .zip archives, copy/cut/paste, Recycle Bin, rename, properties, open in terminal. Optionally opens with Win+E. |
 | **Task Manager** | Ctrl+Shift+Esc opens the Infinity Task Manager: apps and background processes with search, sorting and CPU/memory highlighting, end task or process tree, priority, file location, properties; live performance graphs; startup apps. The Windows Task Manager stays available via Ctrl+Alt+Del or a button. |
 | **Custom cursor** | Any picture or GIF as your mouse cursor (GIFs become real animated Windows cursors) for the pointer, hand, busy and text cursors, with size and click point. Works in every app, even when Infinity is closed. |
 | **W1X Store** | An app store for W1CKIX's apps from GitHub: home with a featured banner, app cards with Social preview images, app pages with the README description, versions and details, "Download latest" and "Other versions" buttons, and a downloads list with progress. |
@@ -26,7 +27,7 @@ A customization app for Windows 10/11. The interface is available in English and
 | **Top panel** | Hover the strip at the top of the screen: now playing, Bluetooth, pinned items and notes. |
 | **Notes** | Sticky notes that stay on top of all windows. |
 | **System monitor** | Live graphs for CPU (total and per core), NVIDIA GPU (load, VRAM, temperature, power), RAM, network (download/upload speed, total traffic) and drives (free space, read/write speed). Also shows the heaviest running apps. |
-| **Updates** | Infinity checks for new versions in the github.com/naga7756441-afk/Infinity repository. |
+| **Updates** | Infinity checks for new versions in the github.com/naga7756441-afk/Infinity-Windows-VIsual repository. |
 
 Default hotkeys: **Ctrl+Alt+Space** opens the Infinity menu, **Ctrl+Alt+N** creates a new note, **Ctrl+Alt+P** opens the top panel.
 

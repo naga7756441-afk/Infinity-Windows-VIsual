@@ -137,6 +137,38 @@ def main():
                 import traceback
                 errlog.log("store: " + traceback.format_exc())
 
+        def precreate_taskmgr():
+            # окно диспетчера создаём заранее, в фоне — тогда Ctrl+Shift+Esc открывает его мгновенно
+            if "tm" not in tm_holder:
+                try:
+                    from ui.taskmgr import TaskManager
+                    tm_holder["tm"] = TaskManager(cfg)
+                    state["tm"] = tm_holder["tm"]
+                except Exception:
+                    pass
+        QTimer.singleShot(12000, precreate_taskmgr)
+
+        def restore_appearance():
+            ap = cfg["appearance"]
+            if not ap:
+                return
+            try:
+                th = win32.get_theme()
+                changed = (th["accent"].upper() != ap["accent"].upper() or th["apps_light"] != ap["apps_light"]
+                           or th["system_light"] != ap["system_light"] or th["transparency"] != ap["transparency"]
+                           or th["accent_taskbar"] != ap["accent_taskbar"]
+                           or win32.get_selection_color().upper() != ap["selection"].upper())
+                if changed:
+                    wall.suspend_for_system_change(2000)
+                    win32.set_accent(ap["accent"])
+                    win32.set_theme(ap["apps_light"], ap["system_light"], ap["transparency"], ap["accent_taskbar"])
+                    win32.set_selection_color(ap["selection"])
+                    errlog.log("appearance restored after Windows reset it")
+            except Exception:
+                import traceback
+                errlog.log("appearance: " + traceback.format_exc())
+        QTimer.singleShot(4000, restore_appearance)
+
         def open_folder(path=""):
             if path and not os.path.isdir(path):
                 os.startfile(path)
@@ -146,10 +178,31 @@ def main():
                 os.startfile(path)
         PinTile.folder_opener = open_folder
 
+        # версия 1.8.0 могла увести окна «в пространство» — один раз возвращаем их на экран
+        try:
+            off = cfg["canvas"].get("offset", [0, 0])
+            if off and off != [0, 0]:
+                moves = []
+                for h, _t, _e in win32.list_app_windows(exclude_pids={os.getpid()}):
+                    if win32.is_minimized(h) or win32.is_maximized(h):
+                        continue
+                    r = win32.window_outer_rect(h)
+                    if r:
+                        moves.append((h, r[0] + off[0], r[1] + off[1]))
+                win32.move_windows(moves)
+                cfg.data["canvas"]["offset"] = [0, 0]
+                cfg.save()
+        except Exception:
+            pass
+
         win = SettingsWindow(cfg, panel, notes, wall, taskbar, dock, hotkeys, menu,
                              worker=worker, explorer=explorer, animator=animator)
+        from ui.close_fx import CloseFx
+        closefx = CloseFx(cfg)
+        closefx.apply()
+        win.closefx = closefx
         state.update(worker=worker, notes=notes, wall=wall, taskbar=taskbar, dock=dock, hotkeys=hotkeys,
-                     animator=animator)
+                     animator=animator, closefx=closefx)
 
         def show_settings(tab=None):
             if tab is not None and tab is not False:
@@ -228,6 +281,8 @@ def main():
                                                     if k == "ALL" and v.lower().endswith(
                                                         (".png", ".jpg", ".jpeg", ".bmp", ".webp"))}
                 cfg.data["animations"].update(system_minimize=False, system_open=False)
+                cfg.data["close_fx"]["enabled"] = False
+                closefx.apply()
                 cfg.data["dock"]["enabled"] = False
                 cfg.save()
                 animator.shutdown()
@@ -384,6 +439,7 @@ def main():
             state["notes"].save()
             state["hotkeys"].stop()
             state["animator"].shutdown()
+            state["closefx"].shutdown()
             state["wall"].stop()
             state["taskbar"].restore()
             state["dock"].set_enabled(False)
