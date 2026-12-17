@@ -716,6 +716,12 @@ class SettingsWindow(PagesMixin, QMainWindow):
             win32.set_theme(not self.chk_apps_dark.isChecked(), not self.chk_sys_dark.isChecked(),
                             self.chk_transp.isChecked(), self.chk_acc_tb.isChecked())
             win32.set_selection_color(self.sel_color.hex())
+            # запоминаем — Windows сбрасывает это при выходе из учётной записи, Infinity вернёт при запуске
+            self.cfg.data["appearance"] = {
+                "accent": self.acc_color.hex(), "apps_light": not self.chk_apps_dark.isChecked(),
+                "system_light": not self.chk_sys_dark.isChecked(), "transparency": self.chk_transp.isChecked(),
+                "accent_taskbar": self.chk_acc_tb.isChecked(), "selection": self.sel_color.hex()}
+            self.cfg.save()
         except Exception as ex:
             QMessageBox.critical(self, "Infinity", T("Не получилось: ", "Failed: ") + str(ex))
 

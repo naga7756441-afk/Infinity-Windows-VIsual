@@ -293,7 +293,19 @@ class ExplorerWindow(QMainWindow):
         self.b_hidden.toggled.connect(self._toggle_hidden)
         self.b_grid.clicked.connect(lambda: self.set_view("grid"))
         self.b_list.clicked.connect(lambda: self.set_view("list"))
-        for b in (self.b_new, self.b_grid, self.b_list, self.b_hidden):
+        self.b_unzip = QToolButton()
+        set_icon(self.b_unzip, "download", 15)
+        self.b_unzip.setText(" " + T("Распаковать", "Extract"))
+        self.b_unzip.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.b_unzip.setToolTip(T("Распаковать выбранный .zip в папку с тем же именем",
+                                  "Extract the selected .zip into a folder with the same name"))
+        self.b_unzip.clicked.connect(lambda: self._selected_zip() and self.extract_zip(self._selected_zip(), True))
+        self.b_unzip.hide()
+        self.b_sort = QToolButton()
+        set_icon(self.b_sort, "\uE8CB", 15)
+        self.b_sort.setToolTip(T("Сортировка", "Sort"))
+        self.b_sort.clicked.connect(self._sort_menu)
+        for b in (self.b_unzip, self.b_new, self.b_sort, self.b_grid, self.b_list, self.b_hidden):
             b.setStyleSheet(TOOL_QSS)
             bl.addWidget(b)
         root.addWidget(bar)
@@ -337,7 +349,10 @@ class ExplorerWindow(QMainWindow):
             v.setContextMenuPolicy(Qt.CustomContextMenu)
             v.customContextMenuRequested.connect(self._context_menu)
         self.table.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        self.table.sortByColumn(0, Qt.AscendingOrder)
+        col, order = self.cfg["explorer"].get("sort", [3, 1])     # по умолчанию: свежие сверху
+        self.table.sortByColumn(col, Qt.DescendingOrder if order else Qt.AscendingOrder)
+        self.model.sort(col, Qt.DescendingOrder if order else Qt.AscendingOrder)
+        self.table.header().sortIndicatorChanged.connect(self._save_sort)
         self.stack.addWidget(self.grid)
         self.stack.addWidget(self.table)
         split.addWidget(self.stack)
@@ -533,16 +548,41 @@ class ExplorerWindow(QMainWindow):
         path = self.model.filePath(idx)
         if os.path.isdir(path):
             self.go(path)
+        elif path.lower().endswith(".zip"):
+            self.open_zip(path)
         else:
             try:
                 os.startfile(path)
             except OSError as ex:
                 QMessageBox.warning(self, "Infinity Explorer", str(ex))
 
+    def open_zip(self, path):
+        from .zipview import ZipDialog
+        ZipDialog(self, path, on_extracted=self._after_extract).exec()
+
+    def _after_extract(self, dest):
+        if os.path.isdir(dest) and os.path.normpath(dest) != self.current:
+            self.go(dest)
+        else:
+            self.refresh()
+
+    def extract_zip(self, path, into_folder=True):
+        from .zipview import extract, unique_folder
+        base = os.path.splitext(os.path.basename(path))[0]
+        dest = unique_folder(os.path.join(os.path.dirname(path), base)) if into_folder else os.path.dirname(path)
+        extract(self, path, dest, None, self._after_extract)
+
+    def _selected_zip(self):
+        sel = self.selected()
+        return sel[0] if len(sel) == 1 and sel[0].lower().endswith(".zip") else None
+
     def open_selected(self):
         for p in self.selected()[:20]:
             if os.path.isdir(p):
                 self.go(p)
+                return
+            if p.lower().endswith(".zip"):
+                self.open_zip(p)
                 return
             try:
                 os.startfile(p)
@@ -656,7 +696,14 @@ class ExplorerWindow(QMainWindow):
                 m.addAction(icon("pin"), T("Закрепить слева", "Pin to sidebar"), lambda: self.pin(sel[0]))
                 m.addAction(icon("terminal"), T("Открыть в Терминале", "Open in Terminal"),
                             lambda: self.terminal_here(sel[0]))
-            elif len(sel) == 1:
+            elif len(sel) == 1 and sel[0].lower().endswith(".zip"):
+                base = os.path.splitext(os.path.basename(sel[0]))[0]
+                m.addAction(icon("folder"), T("Открыть архив", "Open archive"), lambda: self.open_zip(sel[0]))
+                m.addAction(icon("download"), T(f"Распаковать в «{base}»", f"Extract to “{base}”"),
+                            lambda: self.extract_zip(sel[0], True))
+                m.addAction(icon("download"), T("Распаковать здесь", "Extract here"),
+                            lambda: self.extract_zip(sel[0], False))
+            if len(sel) == 1 and not os.path.isdir(sel[0]):
                 m.addAction(icon("apps"), T("Открыть с помощью…", "Open with…"),
                             lambda: subprocess.Popen(["rundll32.exe", "shell32.dll,OpenAs_RunDLL",
                                                       os.path.normpath(sel[0])]))
@@ -710,8 +757,32 @@ class ExplorerWindow(QMainWindow):
                 sc.activated.connect(lambda v=v, fn=fn: None if v.state() == QAbstractItemView.EditingState
                                      else fn())
 
+    def _save_sort(self, col, order):
+        self.cfg.data["explorer"]["sort"] = [int(col), 1 if order == Qt.DescendingOrder else 0]
+        self.cfg.save()
+
+    def set_sort(self, col, descending):
+        order = Qt.DescendingOrder if descending else Qt.AscendingOrder
+        self.table.sortByColumn(col, order)
+        self.model.sort(col, order)
+        self._save_sort(col, order)
+
+    def _sort_menu(self):
+        m = infinity_menu(self)
+        cur = self.cfg["explorer"].get("sort", [3, 1])
+        for col, desc, ru, en in ((3, 1, "Сначала новые (последние изменённые)", "Newest first (recently changed)"),
+                                  (3, 0, "Сначала старые", "Oldest first"),
+                                  (0, 0, "По имени (А→Я)", "By name (A→Z)"),
+                                  (1, 1, "Сначала большие", "Largest first"),
+                                  (2, 0, "По типу", "By type")):
+            a = m.addAction(T(ru, en), lambda c=col, d=desc: self.set_sort(c, d))
+            a.setCheckable(True)
+            a.setChecked(cur == [col, desc])
+        m.exec(self.b_sort.mapToGlobal(self.b_sort.rect().bottomLeft()))
+
     def _update_status(self):
         try:
+            self.b_unzip.setVisible(bool(self._selected_zip()))
             idx = self.model.index(self.current)
             n = self.model.rowCount(idx)
             sel = self.selected()

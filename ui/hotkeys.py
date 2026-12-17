@@ -73,6 +73,8 @@ class HotkeyManager(QWidget):
         self.failed = []
         win32.unregister_hotkey(self.hwnd, 9999)
         win32.register_hotkey(self.hwnd, 9999, ["ctrl", "alt", "shift"], 0x53)
+        for hid in (9001, 9002, 9003, 9004):
+            win32.unregister_hotkey(self.hwnd, hid)
         for i, hk in enumerate(self.cfg["hotkeys"], 1):
             vk = VK.get(hk.get("key"))
             if not vk or not hk.get("mods"):

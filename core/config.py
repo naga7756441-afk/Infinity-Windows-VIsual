@@ -75,9 +75,12 @@ DEFAULTS = {
     },
     "desktop_menu": {"enabled": False, "windows_entry": True},
     "win_combos": {"explorer": False, "quick": False, "settings": False, "taskmgr": True},
-    "explorer": {"pinned": [], "view": "grid", "hidden": False, "folders_in_infinity": True},
+    "explorer": {"pinned": [], "view": "grid", "hidden": False, "folders_in_infinity": True, "sort": [3, 1]},
     "perf": {"eco": False},
     "cursor": {"files": {}, "size": 48, "hotspot": "topleft", "original": None},
+    "canvas": {"offset": [0, 0], "follow": True, "arrows": True},
+    "appearance": None,        # сохранённое «Оформление» (возвращается при запуске)
+    "close_fx": {"enabled": False, "effect": "explode", "speed": 1.0},
     "splash": True,
     "check_updates": True,
     "notes": [],
@@ -122,6 +125,8 @@ class Config:
                 w.pop("live", None)
             self.data = _merge(raw, DEFAULTS)
             self.data["desktop_menu"]["enabled"] = False      # старый перехват правого клика (1.4) выключен
+            self.data["hotkeys"] = [h for h in self.data.get("hotkeys", [])
+                                    if h.get("action") not in ("infinity_desktop", "desktop3d")]
             self.data["animations"].pop("jelly", None)
             self.data["animations"].pop("jelly_strength", None)
         except Exception:

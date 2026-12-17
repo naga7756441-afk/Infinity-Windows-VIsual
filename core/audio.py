@@ -1,11 +1,17 @@
 """Громкость системы (pycaw). Если пакета нет — функции возвращают None."""
+import time
+
 _vol = None
+_vol_time = 0.0
 
 
 def _endpoint():
-    global _vol
-    if _vol is not None:
+    """Громкость ТЕКУЩЕГО устройства вывода. Перечитываем раз в 2 секунды — так ползунок
+    сразу переключается на новые наушники/колонки, если сменилось устройство по умолчанию."""
+    global _vol, _vol_time
+    if _vol is not None and time.monotonic() - _vol_time < 2.0:
         return _vol
+    _vol_time = time.monotonic()
     try:
         from pycaw.pycaw import AudioUtilities
         dev = AudioUtilities.GetSpeakers()

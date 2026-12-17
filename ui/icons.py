@@ -10,6 +10,7 @@ G = {
     "video": "", "delete": "", "search": "", "power": "",
     "lock": "", "sleep": "", "restart": "", "user": "",
     "explorer": "", "apps": "", "keyboard": "", "music": "",
+    "terminal": "\uE756", "chart": "\uE9D2", "down": "\uE70D", "download": "\uE896", "github": "\uE774",
     "windows": "", "open": "", "check": "", "warning": "",
 }
 
@@ -23,7 +24,7 @@ def glyph_font(px):
 
 def icon(name, color="#ECECF4", size=32):
     """QIcon из системного значка. Размер — в пикселях картинки (рисуется с запасом для чёткости)."""
-    ch = G.get(name, name)
+    ch = G.get(name, name if len(name) == 1 else "\uE946")
     pm = QPixmap(size * 2, size * 2)
     pm.fill(Qt.transparent)
     p = QPainter(pm)

@@ -222,11 +222,14 @@ class TaskManager(QMainWindow):
         self.proxy.setFilterCaseSensitivity(Qt.CaseInsensitive)
         self.proxy.setFilterKeyColumn(-1)
         self.proxy.setSortRole(Qt.UserRole)
+        # сортируем один раз после обновления, а не после каждой изменённой ячейки (это и тормозило)
+        self.proxy.setDynamicSortFilter(False)
 
         self.view = QTreeView()
         self.view.setModel(self.proxy)
         self.view.setSortingEnabled(True)
         self.view.sortByColumn(3, Qt.DescendingOrder)
+        self.view.header().sortIndicatorChanged.connect(lambda c, o: self.proxy.sort(c, o))
         self.view.setUniformRowHeights(True)
         self.view.setIconSize(QSize(18, 18))
         self.view.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -278,25 +281,31 @@ class TaskManager(QMainWindow):
             it.setEditable(False)
         return items
 
+    @staticmethod
+    def _put(item, text, sort_value):
+        if item.text() != text:
+            item.setText(text)
+        if item.data(Qt.UserRole) != sort_value:
+            item.setData(sort_value, Qt.UserRole)
+
     def _set_row(self, items, r):
         name = r["title"] if r["app"] and r["title"] else r["name"]
-        items[0].setText(name)
-        items[0].setData(name.lower(), Qt.UserRole)
-        items[0].setData(r["pid"], Qt.UserRole + 1)
-        items[1].setText(str(r["pid"]))
-        items[1].setData(r["pid"], Qt.UserRole)
-        items[2].setText(f"{r['cpu']:.1f} %")
-        items[2].setData(r["cpu"], Qt.UserRole)
-        items[2].setBackground(heat(r["cpu"], 50))
-        items[3].setText(fmt_bytes(r["mem"]))
-        items[3].setData(r["mem"], Qt.UserRole)
-        items[3].setBackground(heat(r["mem"], 2 * 1024 ** 3))
-        items[4].setText(str(r["threads"]))
-        items[4].setData(r["threads"], Qt.UserRole)
+        self._put(items[0], name, name.lower())
+        if items[0].data(Qt.UserRole + 1) != r["pid"]:
+            items[0].setData(r["pid"], Qt.UserRole + 1)
+        self._put(items[1], str(r["pid"]), r["pid"])
+        cpu_t = f"{r['cpu']:.1f} %"
+        if items[2].text() != cpu_t:
+            self._put(items[2], cpu_t, r["cpu"])
+            items[2].setBackground(heat(r["cpu"], 50))
+        mem_t = fmt_bytes(r["mem"])
+        if items[3].text() != mem_t:
+            self._put(items[3], mem_t, r["mem"])
+            items[3].setBackground(heat(r["mem"], 2 * 1024 ** 3))
+        self._put(items[4], str(r["threads"]), r["threads"])
         st = {"running": T("Работает", "Running"), "sleeping": T("Ожидание", "Waiting"),
               "stopped": T("Приостановлен", "Suspended")}.get(r["status"], r["status"])
-        items[5].setText(st)
-        items[5].setData(st, Qt.UserRole)
+        self._put(items[5], st, st)
 
     def _on_data(self, rows, totals):
         self.chip_cpu.setText(f"CPU {totals['cpu']:.0f}%")
@@ -325,6 +334,8 @@ class TaskManager(QMainWindow):
             group.removeRow(items[0].row())
         self.g_apps.setText(T("Приложения", "Apps") + f" ({self.g_apps.rowCount()})")
         self.g_bg.setText(T("Фоновые процессы", "Background processes") + f" ({self.g_bg.rowCount()})")
+        hdr = self.view.header()
+        self.proxy.sort(hdr.sortIndicatorSection(), hdr.sortIndicatorOrder())
         self.view.setUpdatesEnabled(True)
         if not self._expanded_once:
             self.view.expandAll()

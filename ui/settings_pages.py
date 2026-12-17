@@ -72,6 +72,30 @@ class PagesMixin:
                            lambda on: self._anim_set("system_open", on)))
         lay2.addWidget(_sw(T("Скрывать окно во время анимации (плавнее)", "Hide window during animation (smoother)"),
                            a["hide_during"], lambda on: self._anim_set("hide_during", on)))
+        cfx, layfx = card(T("Анимация закрытия окон", "Window close animation"),
+                          T("Когда закрываешь окно, оно не просто исчезает: взрывается, испаряется, затягивается "
+                            "в торнадо или рассыпается «матрицей». Infinity раз в секунду запоминает, как выглядит "
+                            "активное окно, — поэтому окно, закрытое в первую секунду после открытия, исчезнет без "
+                            "эффекта.",
+                            "When you close a window it doesn't just vanish: it explodes, evaporates, gets sucked "
+                            "into a tornado or crumbles into Matrix code. Infinity remembers how the active window "
+                            "looks once a second — so a window closed within its first second disappears without "
+                            "the effect."))
+        from core.i18n import T as _T
+        from .close_fx import effect_names
+        fx = self.cfg["close_fx"]
+        layfx.addWidget(_sw(T("Включить анимацию закрытия", "Enable close animation"), fx.get("enabled"),
+                            self._fx_enable))
+        self.cmb_fx = combo(effect_names(_T), fx.get("effect", "explode"))
+        self.cmb_fx.currentIndexChanged.connect(self._fx_save)
+        self.cmb_fx_speed = combo(((0.6, T("Медленно", "Slow")), (1.0, T("Обычно", "Normal")),
+                                   (1.6, T("Быстро", "Fast"))), fx.get("speed", 1.0))
+        self.cmb_fx_speed.currentIndexChanged.connect(self._fx_save)
+        from .settings_window import button
+        layfx.addLayout(row(QLabel(T("Эффект:", "Effect:")), self.cmb_fx, QLabel(T("Скорость:", "Speed:")),
+                            self.cmb_fx_speed, button(T("Посмотреть", "Preview"), self._fx_preview, ico="play"),
+                            "stretch"))
+
         c3, lay3 = card(T("Правый клик по рабочему столу", "Desktop right-click"),
                         T("В обычное меню Windows добавляется подменю «Infinity»: настройки Infinity, меню, "
                           "Infinity Explorer, быстрые настройки, смена обоев. В Windows 11 оно находится в "
@@ -101,7 +125,7 @@ class PagesMixin:
                             ("taskmgr", "Ctrl+Shift+Esc открывает диспетчер задач Infinity",
                              "Ctrl+Shift+Esc opens Infinity Task Manager")):
             lay4.addWidget(_sw(T(ru, en), wc.get(key), lambda on, k=key: self._toggle_combo(k, on)))
-        return page(c, c2, c3, c4)
+        return page(c, c2, cfx, c3, c4)
 
     def _anim_set(self, key, value):
         self.cfg.data["animations"][key] = value
@@ -518,3 +542,22 @@ class PagesMixin:
         for role in list(self.cur_rows):
             self._cur_set(role, "")
         self.cur_status.setText(T("Стандартные курсоры возвращены.", "Default cursors restored."))
+
+    # ---- анимация закрытия
+    def _fx_enable(self, on):
+        self.cfg.data["close_fx"]["enabled"] = on
+        self.cfg.save()
+        fx = getattr(self, "closefx", None)
+        if fx:
+            fx.apply()
+
+    def _fx_save(self, _i=None):
+        self.cfg.data["close_fx"]["effect"] = self.cmb_fx.currentData()
+        self.cfg.data["close_fx"]["speed"] = self.cmb_fx_speed.currentData()
+        self.cfg.save()
+
+    def _fx_preview(self):
+        fx = getattr(self, "closefx", None)
+        if fx:
+            self._fx_save()
+            QTimer.singleShot(50, lambda: fx.preview(self.cmb_fx.currentData()))

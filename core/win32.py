@@ -1151,3 +1151,93 @@ def dump_own_windows():
     mons = "; ".join(f"{m['name']} ({m['x']},{m['y']} {m['w']}x{m['h']}{' primary' if m['primary'] else ''})"
                      for m in monitors())
     return ["monitors: " + mons] + out
+
+
+# ================================================================ режимы рабочего стола (Infinity Desktop / 3D)
+user32.BeginDeferWindowPos.argtypes = [ctypes.c_int]
+user32.BeginDeferWindowPos.restype = wt.HANDLE
+user32.DeferWindowPos.argtypes = [wt.HANDLE, wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                  ctypes.c_int, wt.UINT]
+user32.DeferWindowPos.restype = wt.HANDLE
+user32.EndDeferWindowPos.argtypes = [wt.HANDLE]
+user32.IsZoomed.argtypes = [wt.HWND]
+user32.PrintWindow.argtypes = [wt.HWND, wt.HDC, wt.UINT]
+_gdi = ctypes.WinDLL("gdi32")
+_gdi.CreateCompatibleDC.argtypes = [wt.HDC]
+_gdi.CreateCompatibleDC.restype = wt.HDC
+_gdi.CreateCompatibleBitmap.argtypes = [wt.HDC, ctypes.c_int, ctypes.c_int]
+_gdi.CreateCompatibleBitmap.restype = wt.HBITMAP
+_gdi.SelectObject.argtypes = [wt.HDC, wt.HGDIOBJ]
+_gdi.SelectObject.restype = wt.HGDIOBJ
+_gdi.DeleteObject.argtypes = [wt.HGDIOBJ]
+_gdi.DeleteDC.argtypes = [wt.HDC]
+_gdi.GetDIBits.argtypes = [wt.HDC, wt.HBITMAP, wt.UINT, wt.UINT, ctypes.c_void_p, ctypes.c_void_p, wt.UINT]
+user32.GetDC.argtypes = [wt.HWND]
+user32.GetDC.restype = wt.HDC
+user32.ReleaseDC.argtypes = [wt.HWND, wt.HDC]
+
+
+def is_maximized(h):
+    return bool(user32.IsZoomed(h))
+
+
+def is_minimized(h):
+    return bool(user32.IsIconic(h))
+
+
+def window_outer_rect(h):
+    """Настоящий прямоугольник окна (с рамкой) — для перемещения через SetWindowPos."""
+    r = wt.RECT()
+    if not user32.GetWindowRect(h, ctypes.byref(r)):
+        return None
+    return (r.left, r.top, r.right - r.left, r.bottom - r.top)
+
+
+def move_windows(moves):
+    """moves = [(hwnd, x, y)] — двигает все окна разом, без мигания (DeferWindowPos)."""
+    if not moves:
+        return
+    hdwp = user32.BeginDeferWindowPos(len(moves))
+    for h, x, y in moves:
+        if not hdwp:
+            break
+        hdwp = user32.DeferWindowPos(hdwp, h, None, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010)  # NOSIZE|NOZORDER|NOACTIVATE
+    if hdwp:
+        user32.EndDeferWindowPos(hdwp)
+    else:   # если какое-то окно не дало себя сдвинуть — двигаем по одному
+        for h, x, y in moves:
+            user32.SetWindowPos(h, None, int(x), int(y), 0, 0, 0x0001 | 0x0004 | 0x0010)
+
+
+class BITMAPINFOHEADER(ctypes.Structure):
+    _fields_ = [("biSize", wt.DWORD), ("biWidth", ctypes.c_long), ("biHeight", ctypes.c_long),
+                ("biPlanes", wt.WORD), ("biBitCount", wt.WORD), ("biCompression", wt.DWORD),
+                ("biSizeImage", wt.DWORD), ("biXPelsPerMeter", ctypes.c_long), ("biYPelsPerMeter", ctypes.c_long),
+                ("biClrUsed", wt.DWORD), ("biClrImportant", wt.DWORD)]
+
+
+def capture_window(h):
+    """Снимок содержимого окна (даже если оно перекрыто другими). Возвращает (w, h, bytes BGRA) или None."""
+    if user32.IsIconic(h):
+        return None
+    r = window_outer_rect(h)
+    if not r or r[2] <= 0 or r[3] <= 0:
+        return None
+    w, hgt = r[2], r[3]
+    screen = user32.GetDC(None)
+    mem = _gdi.CreateCompatibleDC(screen)
+    bmp = _gdi.CreateCompatibleBitmap(screen, w, hgt)
+    old = _gdi.SelectObject(mem, bmp)
+    try:
+        ok = user32.PrintWindow(h, mem, 2)          # PW_RENDERFULLCONTENT — работает и для браузеров
+        if not ok:
+            return None
+        bih = BITMAPINFOHEADER(ctypes.sizeof(BITMAPINFOHEADER), w, -hgt, 1, 32, 0, 0, 0, 0, 0, 0)
+        buf = ctypes.create_string_buffer(w * hgt * 4)
+        _gdi.GetDIBits(mem, bmp, 0, hgt, buf, ctypes.byref(bih), 0)
+        return w, hgt, buf.raw
+    finally:
+        _gdi.SelectObject(mem, old)
+        _gdi.DeleteObject(bmp)
+        _gdi.DeleteDC(mem)
+        user32.ReleaseDC(None, screen)
